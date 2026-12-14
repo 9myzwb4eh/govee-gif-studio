@@ -163,9 +163,8 @@ export async function openVideo(file) {
     v.load();
   });
   // Frames are pulled at a modest size: the curtain is 20 x 26, so more pixels only cost memory.
-  const k = Math.min(1, 320 / Math.max(v.videoWidth, v.videoHeight));
-  const w = Math.max(1, Math.round(v.videoWidth * k)), h = Math.max(1, Math.round(v.videoHeight * k));
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  // Reading an LED grid off a screen recording needs more, so each bead covers several pixels.
+  const c = document.createElement('canvas');
   const ctx = c.getContext('2d', { willReadFrequently: true });
   const seek = (t) => new Promise((resolve) => {
     const done = () => { v.removeEventListener('seeked', done); resolve(); };
@@ -174,8 +173,11 @@ export async function openVideo(file) {
     setTimeout(done, 1500); // some browsers skip the event when the time doesn't change
   });
   return {
-    duration: v.duration || 0, width: w, height: h,
-    async frames(start = 0, length = 3, fps = 12, onProgress) {
+    duration: v.duration || 0,
+    async frames(start = 0, length = 3, fps = 12, onProgress, { maxSide = 320 } = {}) {
+      const k = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
+      const w = Math.max(1, Math.round(v.videoWidth * k)), h = Math.max(1, Math.round(v.videoHeight * k));
+      c.width = w; c.height = h;
       const n = Math.max(1, Math.min(100, Math.round(length * fps)));
       const end = Math.max(0, (v.duration || length) - 0.05), out = [];
       for (let i = 0; i < n; i++) {

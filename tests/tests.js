@@ -10,6 +10,7 @@ import { sceneFromText, renderScene } from '../js/scene.js';
 import { panelFrames, ledFrames, analyse } from '../js/exporter.js';
 import { chatPrompt, parseSceneReply } from '../js/ai.js';
 import { curtainize, removeBackground, toCels } from '../js/importer.js';
+import { detectGrid, sampleGrid, gridToCel, mergeRepeats, findLoop } from '../js/capture.js';
 
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
@@ -186,6 +187,35 @@ check('"christmas tree" gives the tree and greeting, no extra pieces', ct.elemen
 const shapeScene = renderScene({ frames: 8, elements: [{ type: 'shape', shape: 'circle', r: 3, color: '#ff0000', keyframes: [{ t: 0, x: 4, y: 13 }, { t: 1, x: 16, y: 13 }] }] });
 const xs2 = shapeScene.frames.map((f) => { const L = shapeScene.layers[1].id; return f.cels[L] ? centroid(f.cels[L])[0] : 0; });
 check('AI shape keyframes move smoothly', xs2.every((x, i) => !i || x > xs2[i - 1]), xs2.map((x) => (x / 5).toFixed(1)).join(' → '));
+
+// 9. Reading a 20 x 26 bead grid back off a phone screen recording (Govee app preview).
+{
+  const W = 300, H = 650, P = 11, GX = 40, GY = 120;
+  const truth = (t) => { const a = new Uint8ClampedArray(520 * 3); for (let r = 0; r < 26; r++) for (let c = 0; c < 20; c++) { const v = Math.max(0, 255 - Math.hypot(c - (t * 2) % 20, r - (t * 3) % 26) * 50); a.set([v, v * 0.4, v > 40 ? 60 : 0], (r * 20 + c) * 3); } return a; };
+  const shot = (t) => {
+    const f = new Uint8ClampedArray(W * H * 4), tr = truth(t);
+    for (let i = 3; i < f.length; i += 4) f[i] = 255;
+    for (let y = 10; y < 30; y++) for (let x = 20; x < 280; x++) if ((x >> 2) % 2) f.set([255, 255, 255], (y * W + x) * 4); // status bar
+    for (let r = 0; r < 26; r++) for (let c = 0; c < 20; c++) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      if (x * x + y * y > 16) continue;
+      f.set(tr.subarray((r * 20 + c) * 3, (r * 20 + c) * 3 + 3), (Math.round(GY + r * P + P / 2 + y) * W + Math.round(GX + c * P + P / 2 + x)) * 4);
+    }
+    return { rgba: f, delay: 50, tr };
+  };
+  const shots = []; for (let k = 0; k < 40; k++) shots.push(shot(Math.floor(k / 2) % 13));
+  const g = detectGrid(shots, W, H);
+  check('Grid capture finds the bead grid on the screen', Math.abs(g.x0 * W - GX) < 2 && Math.abs(g.x1 * W - (GX + 20 * P)) < 2 && Math.abs(g.y0 * H - GY) < 2 && Math.abs(g.y1 * H - (GY + 26 * P)) < 2,
+    `x ${(g.x0 * W).toFixed(1)}–${(g.x1 * W).toFixed(1)}, y ${(g.y0 * H).toFixed(1)}–${(g.y1 * H).toFixed(1)}`);
+  const read = shots.map((s) => ({ rgb: sampleGrid(s.rgba, W, H, g), delay: s.delay }));
+  let err = 0; read.forEach((r, k) => { for (let i = 0; i < r.rgb.length; i++) err = Math.max(err, Math.abs(r.rgb[i] - shots[k].tr[i])); });
+  check('Grid capture reads every bead exactly', err <= 1, `max error ${err}`);
+  const loop = findLoop(read), merged = mergeRepeats(read.slice(0, loop));
+  check('Grid capture finds the loop and merges repeated frames', loop === 26 && merged.length === 13 && merged.every((f) => f.delay === 100), `loop ${loop}, ${merged.length} frames`);
+  const cel = gridToCel(merged[3].rgb), f = new Float32Array(WORK_W * WORK_H * 3);
+  for (let p = 0, q = 0; p < cel.length; p += 4, q += 3) { f[q] = cel[p]; f[q + 1] = cel[p + 1]; f[q + 2] = cel[p + 2]; }
+  const back = downscale(f); let e2 = 0; for (let i = 0; i < back.length; i++) e2 = Math.max(e2, Math.abs(back[i] - merged[3].rgb[i]));
+  check('Captured beads survive the 5x canvas round trip', e2 < 1, `max error ${e2}`);
+}
 
 const out = document.getElementById('out');
 for (const r of results) {

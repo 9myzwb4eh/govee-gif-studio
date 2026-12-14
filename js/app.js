@@ -12,6 +12,7 @@ import { DEFAULT_FONT, layoutText } from './font.js';
 import * as fx from './effects.js';
 import { TEMPLATES } from './templates.js';
 import { readImageFile, toCels, isVideoFile, openVideo, fetchClip } from './importer.js';
+import { detectGrid, sampleGrid, gridToCel, mergeRepeats, findLoop, analyseFrames, describeAnalysis, offLevel, liftBlack } from './capture.js';
 import { panelFrames, ledFrames, analyse, combineFrames, formatBytes, safeName, download, share, canShareFiles, framePNG, buildGIF } from './exporter.js';
 import { sceneFromText, renderScene } from './scene.js';
 import { aiScene, chatPrompt, parseSceneReply, AI_MODELS, getKey, setKey } from './ai.js';
@@ -1378,7 +1379,9 @@ $('fontReset').onclick = () => { checkpoint(); project.font = JSON.parse(JSON.st
 // Import
 let pendingImport = null;
 $('importBtn').onclick = () => openDlg('importSrcDlg');
-$('srcFile').onclick = () => { $('importSrcDlg').close(); $('fileInput').click(); };
+let goveeNext = false;
+$('srcFile').onclick = () => { goveeNext = false; $('importSrcDlg').close(); $('fileInput').click(); };
+$('srcGovee').onclick = () => { goveeNext = true; $('importSrcDlg').close(); $('fileInput').click(); };
 $('srcGo').onclick = guard(async () => {
   const link = $('srcUrl').value.trim();
   if (!link) { toast('Paste a link first.'); return; }
@@ -1406,6 +1409,8 @@ async function handleFile(file) {
   }
   closePendingVideo();
   const name = file.name || 'Pasted image';
+  const govee = goveeNext; goveeNext = false;
+  $('impGovee').checked = govee;
   if (isVideoFile(file)) {
     toast('Opening video…');
     const video = await openVideo(file);
@@ -1419,6 +1424,8 @@ async function handleFile(file) {
     $('impLook').checked = true;
     $('impDelays').checked = true;
     $('impBg').checked = true; $('impBgStrengthRow').hidden = false;
+    if (govee) $('impFps').value = '20';
+    syncGoveeMode();
     openDlg('importDlg');
     await extractVideo();
     return;
@@ -1433,6 +1440,7 @@ async function handleFile(file) {
   const webGif = image.frames.length > 1 && image.width > 60;
   $('impBg').checked = webGif; $('impBgStrengthRow').hidden = !webGif;
   if (webGif) { $('impFit').value = 'crop'; $('impLook').checked = true; }
+  syncGoveeMode();
   openDlg('importDlg');
   renderImportPreview();
 }
@@ -1450,9 +1458,10 @@ async function extractVideo() {
   const len = +$('impLen').value, start = +$('impStart').value || 0, fps = Math.min(+$('impFps').value, 100 / len);
   $('impGo').disabled = true;
   try {
-    const image = await pi.video.frames(start, len, fps, (i, n) => { if (run === extractRun) $('impInfo').textContent = `Reading frames ${i} / ${n}…`; });
+    const maxSide = goveeMode() ? 480 : 320;
+    const image = await pi.video.frames(start, len, fps, (i, n) => { if (run === extractRun) $('impInfo').textContent = `Reading frames ${i} / ${n}…`; }, { maxSide });
     if (run !== extractRun || pendingImport !== pi) return;
-    pi.image = image;
+    pi.image = image; pi.maxSide = maxSide; pi.captured = null;
     renderImportPreview();
   } finally { if (run === extractRun) $('impGo').disabled = false; }
 }
@@ -1462,14 +1471,77 @@ function importOptions(extra = {}) {
   return { fit: $('impFit').value, filter: $('impFilter').value, blackTransparent: $('impBlack').checked, focusX: num('impFocus', 50) / 100, curtainLook: $('impLook').checked, removeBg: $('impBg').checked ? num('impBgStrength', 5) : 0, bold: num('impBold', 0), ...extra };
 }
 
+// LED grid capture (Govee app screen recordings): the beads are read straight off the screen.
+const goveeMode = () => $('impGovee').checked;
+function syncGoveeMode() {
+  const on = goveeMode();
+  $('impGridBox').hidden = !on;
+  $('impImgOpts').hidden = on;
+  if (on) $('impDelays').checked = true;
+}
+function gridRect() {
+  return { x0: num('impGL', 0) / 1000, x1: num('impGR', 1000) / 1000, y0: num('impGT', 0) / 1000, y1: num('impGB', 1000) / 1000 };
+}
+function findGrid() {
+  const { image } = pendingImport;
+  const g = detectGrid(image.frames, image.width, image.height);
+  $('impGL').value = Math.round(g.x0 * 1000); $('impGR').value = Math.round(g.x1 * 1000);
+  $('impGT').value = Math.round(g.y0 * 1000); $('impGB').value = Math.round(g.y1 * 1000);
+  pendingImport.gridFound = true; pendingImport.captured = null;
+  if (g.confidence < 0.3) toast('Couldn\'t see clear bead dots. Line the grid up by hand with the sliders.');
+}
+// Frames as 20 x 26 bead pictures, after merging repeats and trimming to one loop.
+function capturedFrames() {
+  const pi = pendingImport, { image } = pi;
+  const r = gridRect(), key = `${r.x0},${r.x1},${r.y0},${r.y1},${$('impMerge').checked},${$('impOneLoop').checked}`;
+  if (pi.captured?.key === key) return pi.captured;
+  let frames = image.frames.map((f) => ({ rgb: sampleGrid(f.rgba, image.width, image.height, r), delay: f.delay || 100 }));
+  frames = liftBlack(frames, offLevel(frames));
+  const loop = $('impOneLoop').checked && frames.length > 8 ? findLoop(frames) : 0;
+  if (loop) frames = frames.slice(0, loop);
+  if ($('impMerge').checked) frames = mergeRepeats(frames);
+  pi.captured = { key, frames, loop, stats: analyseFrames(frames) };
+  return pi.captured;
+}
+function drawGridSource() {
+  const { image } = pendingImport;
+  // Show the brightest frame so the beads are easy to line up against.
+  let best = image.frames[0], bestSum = -1;
+  const every = Math.max(1, Math.ceil(image.frames.length / 24));
+  for (let k = 0; k < image.frames.length; k += every) {
+    const d = image.frames[k].rgba; let s = 0;
+    for (let p = 0; p < d.length; p += 16) s += d[p] + d[p + 1] + d[p + 2];
+    if (s > bestSum) { bestSum = s; best = image.frames[k]; }
+  }
+  const c = $('impSource'); c.width = image.width; c.height = image.height;
+  const ctx = c.getContext('2d');
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(best.rgba), image.width, image.height), 0, 0);
+  const r = gridRect(), x0 = r.x0 * c.width, y0 = r.y0 * c.height, cw = (r.x1 - r.x0) * c.width / PANEL_W, ch = (r.y1 - r.y0) * c.height / PANEL_H;
+  ctx.strokeStyle = 'rgba(60,255,120,0.75)'; ctx.lineWidth = Math.max(0.5, c.width / 400);
+  ctx.beginPath();
+  for (let i = 0; i <= PANEL_W; i++) { ctx.moveTo(x0 + i * cw, y0); ctx.lineTo(x0 + i * cw, y0 + ch * PANEL_H); }
+  for (let j = 0; j <= PANEL_H; j++) { ctx.moveTo(x0, y0 + j * ch); ctx.lineTo(x0 + cw * PANEL_W, y0 + j * ch); }
+  ctx.stroke();
+}
+
 function renderImportPreview() {
   clearTimeout(impAnim);
   if (!pendingImport?.image) return;
   const { image, name } = pendingImport;
-  // Preview up to 40 frames so long clips stay quick to adjust.
-  const every = Math.max(1, Math.ceil(image.frames.length / 40));
-  const sample = { ...image, frames: image.frames.filter((_, k) => k % every === 0) };
-  const frames = toCels(sample, importOptions()).map(({ cel, delay }) => ({ rgb: Uint8ClampedArray.from(downscale(compositeLayersSingle(cel || newBuffer()))), delay: delay * every }));
+  let frames, note = '';
+  if (goveeMode()) {
+    if (!pendingImport.gridFound) findGrid();
+    drawGridSource();
+    const cap = capturedFrames();
+    frames = cap.frames;
+    note = cap.loop ? `, one loop = ${cap.loop} frames` : '';
+    $('impStats').replaceChildren(...describeAnalysis(cap.stats).map((l) => Object.assign(document.createElement('li'), { textContent: l })));
+  } else {
+    // Preview up to 40 frames so long clips stay quick to adjust.
+    const every = Math.max(1, Math.ceil(image.frames.length / 40));
+    const sample = { ...image, frames: image.frames.filter((_, k) => k % every === 0) };
+    frames = toCels(sample, importOptions()).map(({ cel, delay }) => ({ rgb: Uint8ClampedArray.from(downscale(compositeLayersSingle(cel || newBuffer()))), delay: delay * every }));
+  }
   const c = $('impPreview');
   fitCanvas(c, 80);
   let i = 0;
@@ -1481,7 +1553,7 @@ function renderImportPreview() {
   };
   step();
   const kind = pendingImport.video ? 'video clip' : `${image.width} × ${image.height}`;
-  $('impInfo').textContent = `${name}: ${kind}, ${image.frames.length} frame${image.frames.length > 1 ? 's' : ''}`;
+  $('impInfo').textContent = `${name}: ${kind}, ${image.frames.length} frame${image.frames.length > 1 ? 's' : ''}${note}`;
 }
 
 function compositeLayersSingle(cel) {
@@ -1495,6 +1567,27 @@ $('impFocus').addEventListener('input', renderImportPreview);
 $('impBg').addEventListener('change', () => { $('impBgStrengthRow').hidden = !$('impBg').checked; renderImportPreview(); });
 $('impBgStrength').addEventListener('change', renderImportPreview);
 $('impBold').addEventListener('change', renderImportPreview);
+$('impGovee').addEventListener('change', guard(async () => {
+  syncGoveeMode();
+  const pi = pendingImport;
+  // Grid reading needs sharper frames than a normal video import.
+  if (pi?.video && pi.maxSide !== (goveeMode() ? 480 : 320)) { pi.gridFound = false; await extractVideo(); } else renderImportPreview();
+}));
+let gridRaf = 0;
+['impGL', 'impGR', 'impGT', 'impGB'].forEach((id) => $(id).addEventListener('input', () => {
+  cancelAnimationFrame(gridRaf);
+  gridRaf = requestAnimationFrame(renderImportPreview);
+}));
+['impMerge', 'impOneLoop'].forEach((id) => $(id).addEventListener('change', renderImportPreview));
+document.querySelectorAll('[data-nudge]').forEach((b) => b.addEventListener('click', () => {
+  if (!pendingImport?.image) return;
+  const [dx, dy] = b.dataset.nudge.split(',').map(Number);
+  const r = gridRect(), sx = (r.x1 - r.x0) / PANEL_W * dx, sy = (r.y1 - r.y0) / PANEL_H * dy;
+  $('impGL').value = Math.round((r.x0 + sx) * 1000); $('impGR').value = Math.round((r.x1 + sx) * 1000);
+  $('impGT').value = Math.round((r.y0 + sy) * 1000); $('impGB').value = Math.round((r.y1 + sy) * 1000);
+  renderImportPreview();
+}));
+$('impAuto').onclick = () => { if (pendingImport?.image) { findGrid(); renderImportPreview(); } };
 ['impStart', 'impLen', 'impFps'].forEach((id) => $(id).addEventListener('change', guard(extractVideo)));
 $('importDlg').addEventListener('close', () => { clearTimeout(impAnim); if (pendingImport?.video) { closePendingVideo(); pendingImport = null; } });
 
@@ -1502,8 +1595,10 @@ $('impGo').onclick = guard(() => {
   if (!pendingImport) return;
   const { image, name } = pendingImport;
   if (!image) return;
-  const cels = toCels(image, importOptions({ maxFrames: 200 }));
-  const useDelays = $('impDelays').checked && image.frames.length > 1;
+  const cels = goveeMode()
+    ? capturedFrames().frames.map(({ rgb, delay }) => ({ cel: gridToCel(rgb, { blackTransparent: $('impBlack').checked }), delay }))
+    : toCels(image, importOptions({ maxFrames: 200 }));
+  const useDelays = $('impDelays').checked && cels.length > 1;
   const target = $('impTarget').value;
   if (target === 'newProject') {
     const p = createProject(name.replace(/\.\w+$/, ''));
