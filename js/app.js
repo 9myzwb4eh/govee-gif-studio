@@ -1185,7 +1185,14 @@ const crBuild = guard((again = false) => {
   if (!text) { toast('Type a description first.'); return; }
   crVersion = again === true && text === crLastText ? crVersion + 1 : 0;
   crLastText = text;
-  const { scene, understood } = sceneFromText(text, { version: crVersion });
+  const { scene, understood, unknown } = sceneFromText(text, { version: crVersion });
+  if (unknown) {
+    // Hand anything new to the AI chat route (free with a subscription): open it, ready to copy.
+    $('crChat').open = true;
+    $('crChat').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showCreated(null, [], "Build only knows the built-in pieces. For something new, use your AI chat below: Copy prompt, paste it into Claude, then paste the reply back here. (To show words as text, put them in quotes.)");
+    return;
+  }
   const p = renderScene(scene);
   showCreated(p, understood, crVersion ? `Version ${crVersion + 1} · ${p.frames.length} frames` : '');
 });

@@ -107,12 +107,15 @@ for (const t of TEMPLATES) {
 }
 
 // 8. Text-to-scene builder.
-for (const prompt of ['orange pumpkin, stars, "BOO"', 'ghost rising, three bats, moon', 'witch flying across the moon with stars', 'lightning storm with rain', 'red beating heart, "LOVE" pulsing', 'snow falling slowly, "HAPPY HOLIDAYS"', 'skull with fire and green eyes', 'hello there', 'three ghosts flying', 'three witches', 'four pumpkins, "BOO"', '2 spiders', 'Christmas', 'Happy Diwali', 'New Year fireworks', 'Eid Mubarak', 'Easter', 'birthday "SAM"', 'Lunar New Year', 'Hanukkah', 'Holi', 'Halloween', 'christmas tree', 'santa sleigh with snow', 'wreath', '3 baubles', 'candy cane', 'jingle bells']) {
+for (const prompt of ['orange pumpkin, stars, "BOO"', 'ghost rising, three bats, moon', 'witch flying across the moon with stars', 'lightning storm with rain', 'red beating heart, "LOVE" pulsing', 'snow falling slowly, "HAPPY HOLIDAYS"', 'skull with fire and green eyes', 'gingerbread man dancing', '3 spinning gifts', 'three ghosts flying', 'three witches', 'four pumpkins, "BOO"', '2 spiders', 'Christmas', 'Happy Diwali', 'New Year fireworks', 'Eid Mubarak', 'Easter', 'birthday "SAM"', 'Lunar New Year', 'Hanukkah', 'Holi', 'Halloween', 'christmas tree', 'santa sleigh with snow', 'wreath', '3 baubles', 'candy cane', 'jingle bells']) {
   const { scene, understood } = sceneFromText(prompt);
   const sp = renderScene(scene);
   const r = analyse(ledFrames(sp));
   check(`Scene "${prompt}"`, understood.length > 0 && r.frames <= 100 && r.size <= 500 * 1024 && sp.layers.length <= 10, `${understood.join(', ')} · ${r.frames} frames, ${(r.size / 1024).toFixed(1)} KB`);
 }
+check('Scene builder doesn\'t spell out a description it can\'t draw', sceneFromText('unicorn galloping').unknown === true && !sceneFromText('unicorn galloping').scene);
+const gb = sceneFromText('gingerbread man dancing').scene.elements;
+check('Scene builder reads motion words for a subject', gb.length === 1 && gb[0].type === 'gingerbread' && gb[0].motion === 'dance', JSON.stringify(gb));
 const three = sceneFromText('three purple bats').scene.elements[0];
 check('Scene builder reads counts and colors', three.count === 3 && three.color === '#9b30ff', JSON.stringify(three));
 const gh = sceneFromText('three ghosts flying').scene.elements.find((e) => e.type === 'ghost');

@@ -118,6 +118,43 @@ export const FESTIVE_PAINT = {
     ctx.restore();
   },
 
+  gingerbread(ctx, t, i, el) {
+    // A chunky cookie figure: thick limbs and a big head read clearly at 20 x 26. White icing at the
+    // wrists and ankles and a gumdrop button row make it a gingerbread man rather than a plain figure.
+    // Dancing swings the arms and kicks the legs; otherwise it waves.
+    ctx.save(); at(ctx, el, 10, 14);
+    const beat = TAU * t * 2, dancing = el.motion === 'dance';
+    const cookie = el.color || '#c46a24';
+    const limb = (x, y, ang, len, w) => {
+      const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+      ctx.strokeStyle = cookie; ctx.lineWidth = w; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
+      // Icing band near the end of the limb.
+      const bx = x + Math.cos(ang) * len * 0.78, by = y + Math.sin(ang) * len * 0.78, nx = -Math.sin(ang) * w * 0.55, ny = Math.cos(ang) * w * 0.55;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(bx - nx, by - ny); ctx.lineTo(bx + nx, by + ny); ctx.stroke();
+    };
+    const swing = dancing ? Math.sin(beat) : Math.sin(beat) * 0.35;
+    glow(ctx, cookie, 0.5);
+    // Legs (angles from straight down), then arms (from straight out), then body and head on top.
+    limb(-8, 12, Math.PI / 2 + 0.35 + (dancing ? Math.max(0, swing) * 0.7 : 0), 30, 12);
+    limb(8, 12, Math.PI / 2 - 0.35 - (dancing ? Math.max(0, -swing) * 0.7 : 0), 30, 12);
+    limb(-11, -10, Math.PI + (dancing ? 0.9 * swing : -0.15 + swing * 0.5), 27, 11);
+    limb(11, -10, dancing ? -0.9 * swing : 0.15 - Math.abs(swing) * 1.2, 27, 11);
+    ctx.fillStyle = radial(ctx, -4, -8, 26, [[0, '#e08a3a'], [0.7, cookie], [1, '#8a4414']]);
+    ctx.beginPath(); ctx.ellipse(0, 0, 16, 18, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -30, 15, 0, TAU); ctx.fill();
+    noGlow(ctx);
+    // Icing face: dot eyes and a smile.
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(-6, -33, 3.4, 0, TAU); ctx.arc(6, -33, 3.4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, -29, 7, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+    // Gumdrop buttons.
+    [['#ff1a2a', -7], ['#3ddc4a', 1], ['#ffffff', 9]].forEach(([c, y]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, y, 3.2, 0, TAU); ctx.fill(); });
+    ctx.restore();
+  },
+
   gift(ctx, t, i, el) {
     ctx.save(); at(ctx, el, 10, 15);
     const c = el.color || '#ff1a2a', hop = Math.max(0, Math.sin(TAU * t * 2)) ** 3 * 8;
@@ -547,10 +584,11 @@ export const FESTIVE_SUBJECTS = {
   baubles: ['bauble', 'baubles', 'ornament', 'ornaments', 'decorations'],
   candycane: ['candy cane', 'candy canes', 'candycane', 'candycanes'],
   bells: ['bell', 'bells', 'jingle'],
+  gingerbread: ['gingerbread', 'gingerbread man', 'gingerbread men', 'cookie', 'cookies', 'gingerbread boy', 'gingerbread girl'],
 };
 
 // Still subjects that take a slot in the layout; the rest move across the whole panel.
-export const FESTIVE_MAINS = ['wreath', 'candycane', 'bells', 'tree', 'snowman', 'gift', 'diya', 'lantern', 'egg', 'bunny', 'crescent', 'menorah', 'shamrock', 'cake', 'flower', 'rangoli'];
+export const FESTIVE_MAINS = ['gingerbread', 'wreath', 'candycane', 'bells', 'tree', 'snowman', 'gift', 'diya', 'lantern', 'egg', 'bunny', 'crescent', 'menorah', 'shamrock', 'cake', 'flower', 'rangoli'];
 
 // Draw order back to front.
 export const FESTIVE_ORDER = { back: ['sparkles', 'fireworks', 'powder', 'leaves', 'balloons'], front: ['baubles', 'santa', 'confetti'] };
