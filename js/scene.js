@@ -307,7 +307,7 @@ export function sanitizeScene(spec) {
   const els = (Array.isArray(s.elements) ? s.elements : []).filter((e) => e && ELEMENT_TYPES.includes(e.type)).slice(0, 24);
   return {
     name: String(s.name || 'Scene').slice(0, 40),
-    frames: clamp(Math.round(s.frames || 32), 2, 150),
+    frames: clamp(Math.round(s.frames || 32), 2, 480),
     frameMs: clamp(Math.round(s.frameMs || 70), 30, 500),
     background: { top: s.background?.top || '#000000', bottom: s.background?.bottom || s.background?.top || '#000000' },
     elements: els,
@@ -561,9 +561,14 @@ export function sceneFromText(input, { version = 0 } = {}) {
   const txt = elements.find((e) => e.type === 'text');
   if (txt) {
     const w = layoutText(txt.text, DEFAULT_FONT).width;
-    if ((txt.motion || (w > 20 ? 'scroll' : 'still')) === 'scroll') frames = clamp(Math.ceil((w + 21) / 0.5), 32, 100);
+    if ((txt.motion || (w > 20 ? 'scroll' : 'still')) === 'scroll') frames = clamp(Math.ceil((w + 21) / 0.5), 32, 200);
   }
   if (elements.some((e) => ['witch', 'bats', 'fireworks', 'balloons', 'powder'].includes(e.type))) frames = Math.max(frames, 48);
+  // Keep the same length in seconds but render it at 30 ms a frame (33 frames/s), like the smoothest
+  // community GIFs: every motion moves in smaller steps.
+  const duration = frames * frameMs;
+  frames = clamp(Math.round(duration / 30), 2, 480);
+  frameMs = 30;
 
   if (version) elements.forEach((e, k) => { e.seed = 3 + version * 13 + k * 7; });
   const name = raw ? raw.replace(/["“”]/g, '').slice(0, 32) : 'Scene';

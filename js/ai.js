@@ -65,7 +65,7 @@ What looks good on this panel:
 - Big, bold, simple shapes, at least 3 LEDs across. Fine detail disappears.
 - Saturated colors (orange, purple, green, red, cyan, warm white). Use "glow" (0-3) on bright things.
 - Smooth motion: move things by fractions of an LED per frame through keyframes. Make the loop seamless: the last keyframe should match the first unless the object leaves the panel and comes back.
-- 24-48 frames at 50-90 ms is a good range. Never more than 150 frames for drawn scenes.
+- Use frameMs 30 (33 frames per second, like the smoothest curtain GIFs) and 60-240 frames (2-7 s). Never more than 480 frames.
 
 Element types:
 - Built-in animated elements, which look polished, so prefer them when they fit. Any of these takes {color}; the still ones also take {x,y,scale}; "count" (1-6) draws several:
