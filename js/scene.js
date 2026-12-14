@@ -610,3 +610,28 @@ export function sceneFromText(input, { version = 0 } = {}) {
   const name = raw ? raw.replace(/["“”]/g, '').slice(0, 32) : 'Scene';
   return { scene: { name, frames, frameMs, background, elements }, understood };
 }
+
+// ---------- description coach ----------
+
+// Suggestions that make a description build into a better curtain animation, based on what the
+// builder understood. Each tip may carry chips: short phrases that one tap adds to the description.
+// Rules are general (movement, size, backdrop, text length), never per subject.
+const BACKDROPS = ['stars', 'snow', 'sparkles', 'rain', 'fireworks', 'confetti', 'leaves', 'powder', 'lightning'];
+export function describeTips(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return [];
+  const { scene, unknown } = sceneFromText(raw);
+  if (unknown) return [{ tip: "Build doesn't have a drawing for that. For any subject, make it with an AI video app (Best quality, below). Or start from a built-in subject:", chips: ['gingerbread man', 'snowman', 'santa', 'christmas tree', 'pumpkin', 'ghost'], replace: true }];
+  const els = scene.elements, tips = [];
+  const isMain = (e) => mainsWanted(e.type) || e.type === 'ghost';
+  const mains = els.filter(isMain), text = els.find((e) => e.type === 'text');
+  if (mains.length && !mains.some((e) => e.motion || e.type === 'ghost')) {
+    tips.push({ tip: 'Add movement: a still picture looks flat on the curtain.', chips: ['dancing', 'swaying', 'spinning', 'bouncing'] });
+  }
+  if (mains.length >= 3 || mains.some((e) => (e.count ?? 1) > 3)) tips.push({ tip: 'Fewer, bigger subjects read better on 20 × 26 beads. Try one or two.' });
+  if (!els.some((e) => BACKDROPS.includes(e.type)) && els.length < 4) tips.push({ tip: 'Add a little life behind it:', chips: ['with twinkling stars', 'with falling snow', 'with sparkles'] });
+  if (text && text.text.replace(/\s/g, '').length > 10) tips.push({ tip: `"${text.text}" is long, so it scrolls past. One or two short words read best, like "JOY" or "HO HO HO".` });
+  if (!mains.length && !text && els.length) tips.push({ tip: 'Give it a main subject in the middle:', chips: ['snowman', 'christmas tree', 'gingerbread man', 'heart'] });
+  if (!tips.length) tips.push({ tip: 'Looks good: one clear subject, movement and a backdrop. Tap Build.' });
+  return tips;
+}
