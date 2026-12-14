@@ -1185,7 +1185,11 @@ const crBuild = guard((again = false) => {
   if (!text) { toast('Type a description first.'); return; }
   crVersion = again === true && text === crLastText ? crVersion + 1 : 0;
   crLastText = text;
-  const { scene, understood } = sceneFromText(text, { version: crVersion });
+  const { scene, understood, unknown } = sceneFromText(text, { version: crVersion });
+  if (unknown) {
+    showCreated(null, [], "The offline builder doesn't know how to draw that yet. To show words as text, put them in quotes, like \"BOO\". For other subjects, try AI mode below.");
+    return;
+  }
   const p = renderScene(scene);
   showCreated(p, understood, crVersion ? `Version ${crVersion + 1} · ${p.frames.length} frames` : '');
 });

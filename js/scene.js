@@ -346,6 +346,22 @@ function copyCells(el, n) {
   return out;
 }
 
+// Motions any still subject can take: applied around its centre, so new subjects get them for free.
+const MOVES = {
+  dance: (ctx, t) => { const b = TAU * t * 2; ctx.translate(0, -Math.abs(Math.sin(b)) * 6); ctx.rotate(Math.sin(b) * 0.14); },
+  bounce: (ctx, t) => ctx.translate(0, -Math.abs(Math.sin(TAU * t * 2)) * 12),
+  sway: (ctx, t) => ctx.rotate(Math.sin(TAU * t) * 0.22),
+  spin: (ctx, t) => ctx.scale(Math.cos(TAU * t), 1),
+  grow: (ctx, t) => { const k = 1 + Math.sin(TAU * t * 2) * 0.12; ctx.scale(k, k); },
+};
+export const MOTIONS = Object.keys(MOVES);
+function applyMove(ctx, el, t) {
+  const move = MOVES[el.motion];
+  if (!move || ['ghost', 'text', 'shape'].includes(el.type)) return;
+  const cx = (el.x ?? 10) * 5, cy = (el.y ?? 13) * 5;
+  ctx.translate(cx, cy); move(ctx, t); ctx.translate(-cx, -cy);
+}
+
 export function renderScene(input) {
   const spec = sanitizeScene(input);
   const p = createProject(spec.name);
@@ -382,10 +398,11 @@ export function renderScene(input) {
       const buf = celFromCanvas((ctx) => {
         if (prev) { const img = new ImageData(new Uint8ClampedArray(prev), 100, 130); ctx.putImageData(img, 0, 0); }
         const n = COPIES[el.type] ? clamp(Math.round(el.count ?? 1), 1, 6) : 1;
-        if (n === 1) { ctx.save(); paint(ctx, t, i, { ...el, font: p.font }, spec); ctx.restore(); }
+        if (n === 1) { ctx.save(); applyMove(ctx, el, t); paint(ctx, t, i, { ...el, font: p.font }, spec); ctx.restore(); }
         else for (const c of copyCells(el, n)) {
           ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.s, c.s); ctx.translate(-c.ax, -c.ay);
-          paint(ctx, (t + c.dt) % 1, i, { ...el, ...c.el, font: p.font }, spec); ctx.restore();
+          const ce = { ...el, ...c.el, font: p.font }, ct = (t + c.dt) % 1;
+          applyMove(ctx, ce, ct); paint(ctx, ct, i, ce, spec); ctx.restore();
         }
       });
       setCel(layer, buf, f);
@@ -418,6 +435,16 @@ const BACKGROUNDS = {
   sunset: { top: '#14062e', bottom: '#c2381a' }, dusk: { top: '#14062e', bottom: '#8a2a60' },
   night: { top: '#000000', bottom: '#0a0620' }, dark: { top: '#000000', bottom: '#000000' },
 };
+
+const MOTION_WORDS = {
+  dance: ['dance', 'dances', 'dancing', 'boogie', 'grooving'],
+  bounce: ['bounce', 'bounces', 'bouncing', 'jump', 'jumps', 'jumping', 'hop', 'hops', 'hopping'],
+  sway: ['sway', 'sways', 'swaying', 'rock', 'rocking', 'wobble', 'wobbling', 'swinging'],
+  spin: ['spin', 'spins', 'spinning', 'rotate', 'rotating', 'turning', 'twirl', 'twirling'],
+  grow: ['grow', 'growing', 'beat', 'beating', 'throb', 'throbbing'],
+};
+const MOTION_LABEL = { dance: 'dancing', bounce: 'bouncing', sway: 'swaying', spin: 'spinning', grow: 'beating' };
+const mainsWanted = (type) => ['pumpkin', 'skull', 'heart', ...FESTIVE_MAINS].includes(type);
 
 // Turns a short description into a scene. Returns { scene, understood: [labels] }.
 // version picks among a festival's scenes and reshuffles random layouts (the "Try another" button).
@@ -469,7 +496,7 @@ export function sceneFromText(input, { version = 0 } = {}) {
     if (['pumpkin', 'skull', 'heart', ...FESTIVE_MAINS].includes(type) || (type === 'ghost' && el.motion === 'float' && !(el.count > 1))) mains.push(el);
     elements.push(el);
     const cname = color ? Object.keys(COLORS).find((n) => COLORS[n] === color) : null;
-    understood.push(`${el.count > 1 ? el.count + ' ' : ''}${cname ? cname + ' ' : ''}${type}${type === 'ghost' ? ' (' + el.motion + ')' : ''}`);
+    understood.push(`${el.count > 1 ? el.count + ' ' : ''}${cname ? cname + ' ' : ''}${type}${el.motion ? ' (' + (MOTION_LABEL[el.motion] || el.motion) + ')' : ''}`);
   };
   for (const [type, list] of Object.entries(SUBJECTS)) {
     if (!has(list)) continue;
@@ -478,6 +505,10 @@ export function sceneFromText(input, { version = 0 } = {}) {
     const el = { type };
     if (color) el.color = color;
     if (!['stars', 'rain', 'snow', 'fire', 'lightning'].includes(type)) { const n = k >= 0 ? countNear(k) : null; if (n) el.count = n; }
+    if (type !== 'ghost' && k >= 0) {
+      const m = Object.entries(MOTION_WORDS).find(([, ws]) => near(k, ws) || (mainsWanted(type) && has(ws)));
+      if (m) el.motion = m[0];
+    }
     if (type === 'ghost' && k >= 0) {
       if (near(k, ['floating', 'float', 'hovering', 'bobbing'])) el.motion = 'float';
       else if (near(k, ['flying', 'fly', 'flies', 'crossing', 'across', 'drifting', 'flying across'])) el.motion = 'cross';
@@ -521,10 +552,9 @@ export function sceneFromText(input, { version = 0 } = {}) {
   const order = ['stars', ...FESTIVE_ORDER.back, 'moon', 'lightning', 'rain', 'snow', 'witch', 'bats', 'spider', 'eyes', 'fire', 'pumpkin', 'skull', 'heart', ...FESTIVE_MAINS, 'ghost', ...FESTIVE_ORDER.front, 'text'];
   elements.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
 
-  if (!elements.length && raw) {
-    elements.push({ type: 'text', text: raw.toUpperCase().slice(0, 40), color: '#ff6a00' });
-    understood.push(`text "${raw.toUpperCase().slice(0, 40)}"`);
-  }
+  // Nothing recognised: say so rather than spelling the description out as lettering. Text only
+  // appears when it's asked for (quotes, "say …", or capitals).
+  if (!elements.length && raw) return { scene: null, understood: [], unknown: true };
 
   // Scrolling text needs enough frames to cross the panel smoothly (about half an LED per frame).
   let frames = 32;
