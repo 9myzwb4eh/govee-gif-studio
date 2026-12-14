@@ -362,6 +362,35 @@ function applyMove(ctx, el, t) {
   ctx.translate(cx, cy); move(ctx, t); ctx.translate(-cx, -cy);
 }
 
+// Sizes a subject to fill its area of the panel, the way the best curtain GIFs fill the frame: it is
+// drawn once across the loop, measured (movement included), then scaled and moved so everything it
+// ever covers just fits. Works for any painter, so new subjects fill the panel without tuning.
+function fitToArea(el, frames, draw) {
+  const c = document.createElement('canvas'); c.width = 100; c.height = 130;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const step = Math.max(1, Math.floor(frames / 24));
+  for (let i = 0; i < frames; i += step) {
+    ctx.clearRect(0, 0, 100, 130);
+    draw(ctx, el, i / frames, i);
+    const d = ctx.getImageData(0, 0, 100, 130).data;
+    for (let y = 0; y < 130; y++) for (let x = 0; x < 100; x++) {
+      if (d[(y * 100 + x) * 4 + 3] < 40) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < x0) return el;
+  // Anything touching the canvas edge may be cut off: measure it as if it reached a little further.
+  const a = el.fit, tx0 = a.x0 * 5, ty0 = a.y0 * 5, tx1 = a.x1 * 5, ty1 = a.y1 * 5;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  // Like a tightly framed video, the sides may crop a little (arms, sleigh tips) so the height fills.
+  const k = clamp(Math.min((tx1 - tx0) * 1.18 / bw, (ty1 - ty0) / bh), 0.6, 2.2);
+  const ax = (el.x ?? 10) * 5, ay = (el.y ?? 13) * 5, cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+  // The painter scales about its anchor, so the box centre moves to anchor + (centre - anchor) * k.
+  const nx = (tx0 + tx1) / 2 - (cx - ax) * k, ny = (ty0 + ty1) / 2 - (cy - ay) * k;
+  return { ...el, scale: (el.scale ?? 1) * k, x: nx / 5, y: ny / 5 };
+}
+
 export function renderScene(input) {
   const spec = sanitizeScene(input);
   const p = createProject(spec.name);
@@ -392,18 +421,22 @@ export function renderScene(input) {
       for (const f of p.frames) f.cels[layer.id] = null;
     } else layer = p.layers[p.layers.length - 1];
     const paint = PAINT[el.type];
+    const draw = (ctx, e, t, i) => {
+      const n = COPIES[e.type] ? clamp(Math.round(e.count ?? 1), 1, 6) : 1;
+      if (n === 1) { ctx.save(); applyMove(ctx, e, t); paint(ctx, t, i, { ...e, font: p.font }, spec); ctx.restore(); }
+      else for (const c of copyCells(e, n)) {
+        ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.s, c.s); ctx.translate(-c.ax, -c.ay);
+        const ce = { ...e, ...c.el, font: p.font }, ct = (t + c.dt) % 1;
+        applyMove(ctx, ce, ct); paint(ctx, ct, i, ce, spec); ctx.restore();
+      }
+    };
+    const drawn = el.fit ? fitToArea(el, spec.frames, draw) : el;
     p.frames.forEach((f, i) => {
       const t = i / spec.frames;
       const prev = f.cels[layer.id];
       const buf = celFromCanvas((ctx) => {
         if (prev) { const img = new ImageData(new Uint8ClampedArray(prev), 100, 130); ctx.putImageData(img, 0, 0); }
-        const n = COPIES[el.type] ? clamp(Math.round(el.count ?? 1), 1, 6) : 1;
-        if (n === 1) { ctx.save(); applyMove(ctx, el, t); paint(ctx, t, i, { ...el, font: p.font }, spec); ctx.restore(); }
-        else for (const c of copyCells(el, n)) {
-          ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.s, c.s); ctx.translate(-c.ax, -c.ay);
-          const ce = { ...el, ...c.el, font: p.font }, ct = (t + c.dt) % 1;
-          applyMove(ctx, ce, ct); paint(ctx, ct, i, ce, spec); ctx.restore();
-        }
+        draw(ctx, drawn, t, i);
       });
       setCel(layer, buf, f);
     });
@@ -535,6 +568,9 @@ export function sceneFromText(input, { version = 0 } = {}) {
   const pictureAndText = slots === 2 && lettering;
   const ys = slots <= 1 ? [13] : pictureAndText ? [10, 22] : slots === 2 ? [9, 20] : [6, 13, 21];
   mains.forEach((el, n) => { el.y = ys[n]; el.scale = slots >= 3 ? 0.45 : pictureAndText ? 0.76 : slots === 2 ? 0.62 : 1; });
+  // The area each subject should fill (in LEDs); renderScene sizes it to fit.
+  const bands = slots <= 1 ? [[0.4, 25.6]] : pictureAndText ? [[0.4, 17]] : slots === 2 ? [[0.4, 12.6], [13.4, 25.6]] : [[0.4, 8.4], [9, 17], [17.6, 25.6]];
+  mains.forEach((el, n) => { if (bands[n]) el.fit = { x0: 0.4, x1: 19.6, y0: bands[n][0], y1: bands[n][1] }; });
   if (lettering) {
     const el = { type: 'text', text: lettering.toUpperCase() };
     const qi = words.findIndex((w) => lettering.toLowerCase().split(/\s+/)[0] === w.replace(/["“”']/g, ''));
