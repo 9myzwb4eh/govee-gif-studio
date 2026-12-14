@@ -153,9 +153,11 @@ export function encodeGIF(frames, width, height, { loop = 0 } = {}) {
   w.str('GIF89a');
   w.u16(width); w.u16(height);
 
-  // One shared table when every frame fits in 256 colors together (smaller, most compatible); else per-frame tables.
+  // One shared 256-colour table for the whole animation, like the community GIFs Govee accepts. A table
+  // per frame costs up to 768 bytes a frame, more than a 20 x 26 frame's pixels, so it is only used
+  // for a handful of frames whose colours don't fit one table (exact colours at little cost).
   const global = buildPalette(frames.map((f) => f.rgb));
-  const useGlobal = global.exact;
+  const useGlobal = global.exact || frames.length > 12;
   const gBits = useGlobal ? tableBits(global.colors.length) : 1;
   w.byte(0x80 | ((gBits - 1) << 4) | (gBits - 1));
   w.byte(0); w.byte(0);

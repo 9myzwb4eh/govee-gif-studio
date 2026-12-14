@@ -65,7 +65,7 @@ What looks good on this panel:
 - Big, bold, simple shapes, at least 3 LEDs across. Fine detail disappears.
 - Saturated colors (orange, purple, green, red, cyan, warm white). Use "glow" (0-3) on bright things.
 - Smooth motion: move things by fractions of an LED per frame through keyframes. Make the loop seamless: the last keyframe should match the first unless the object leaves the panel and comes back.
-- 24-48 frames at 50-90 ms is a good range. Never more than 150 frames.
+- 24-48 frames at 50-90 ms is a good range. Never more than 150 frames for drawn scenes.
 
 Element types:
 - Built-in animated elements, which look polished, so prefer them when they fit. Any of these takes {color}; the still ones also take {x,y,scale}; "count" (1-6) draws several:
@@ -204,4 +204,21 @@ function repair(s) {
     .replace(/([{,]\s*)([A-Za-z_][\w]*)\s*:/g, '$1"$2":')
     .replace(/,(\s*[}\]])/g, '$1')
     .replace(/\b(NaN|Infinity|-Infinity|undefined)\b/g, 'null');
+}
+
+// A prompt for AI video apps, set up the way the best curtain GIFs are shot: one big subject, black
+// background, steady camera, bright colour. Works for any description, so nothing here is per-subject.
+export function videoPrompt(desc) {
+  const d = desc.replace(/["“”]/g, '').trim().replace(/[.!]+$/, '');
+  const closeUp = /\b(face|head|portrait|close[- ]?up|eyes|smil|wink)/i.test(d);
+  return [
+    `${d}.`,
+    'Vertical 9:16 video, 5 to 10 seconds.',
+    closeUp ? 'Close-up: the face fills most of the frame.' : 'One main subject, large and centred, filling most of the frame, whole body in view.',
+    'Solid pure black background: no scenery, no floor, no shadows, no text or logos.',
+    'Locked-off camera that never moves, zooms or cuts.',
+    'Bright, saturated colours with strong rim lighting so the outline stands out against the black.',
+    'Big, clear, continuous movement that reads from far away, ending in the same pose it starts in so it loops.',
+    'Stylised 3D animation look.',
+  ].join(' ');
 }

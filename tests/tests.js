@@ -9,7 +9,8 @@ import { layoutText } from '../js/font.js';
 import { sceneFromText, renderScene } from '../js/scene.js';
 import { panelFrames, ledFrames, analyse } from '../js/exporter.js';
 import { chatPrompt, parseSceneReply } from '../js/ai.js';
-import { curtainize, removeBackground, toCels } from '../js/importer.js';
+import { curtainize, removeBackground, toCels, subjectBox } from '../js/importer.js';
+import { videoPrompt } from '../js/ai.js';
 import { detectGrid, sampleGrid, gridToCel, mergeRepeats, findLoop } from '../js/capture.js';
 
 const results = [];
@@ -166,7 +167,7 @@ check('"christmas tree" gives the tree and greeting, no extra pieces', ct.elemen
 {
   const px = Uint8ClampedArray.from([30, 30, 34, 255, 230, 120, 40, 255]);
   curtainize(px);
-  check('Curtain look turns murky darks off and keeps bright colour', px[0] + px[1] + px[2] === 0 && px[4] > 240 && px[6] < 40, `[${[...px.slice(0, 3)]}] [${[...px.slice(4, 7)]}]`);
+  check('Curtain look pushes murky darks to near black and keeps bright colour', Math.max(px[0], px[1], px[2]) <= 12 && px[4] > 240 && px[6] < 40, `[${[...px.slice(0, 3)]}] [${[...px.slice(4, 7)]}]`);
 }
 {
   // Light grey gradient backdrop with an orange disc in the middle.
@@ -218,6 +219,23 @@ check('AI shape keyframes move smoothly', xs2.every((x, i) => !i || x > xs2[i - 
   for (let p = 0, q = 0; p < cel.length; p += 4, q += 3) { f[q] = cel[p]; f[q + 1] = cel[p + 1]; f[q + 2] = cel[p + 2]; }
   const back = downscale(f); let e2 = 0; for (let i = 0; i < back.length; i++) e2 = Math.max(e2, Math.abs(back[i] - merged[3].rgb[i]));
   check('Captured beads survive the 5x canvas round trip', e2 < 1, `max error ${e2}`);
+}
+
+// 10. Video like the best community GIFs: zoom to a small subject on black so it fills the panel.
+{
+  const w = 360, h = 640, px = new Uint8ClampedArray(w * h * 4);
+  for (let p = 3; p < px.length; p += 4) px[p] = 255;
+  for (let y = 300; y < 360; y++) for (let x = 150; x < 200; x++) px.set([40, 220, 60], (y * w + x) * 4); // small green subject
+  const box = subjectBox([{ rgba: px }], w, h);
+  check('Zoom to subject crops around the subject in the panel shape', box && box.x <= 150 && box.x + box.w >= 200 && box.y <= 300 && box.y + box.h >= 360 && Math.abs(box.w / box.h - 20 / 26) < 0.03, JSON.stringify(box));
+  const cel = toCels({ width: w, height: h, frames: [{ rgba: px, delay: 30 }] }, { zoom: true, blocky: true })[0].cel;
+  const f = new Float32Array(WORK_W * WORK_H * 3); for (let p = 0, q = 0; p < cel.length; p += 4, q += 3) { const a = cel[p + 3] / 255; f[q] = cel[p] * a; f[q + 1] = cel[p + 1] * a; f[q + 2] = cel[p + 2] * a; }
+  const led = downscale(f); let lit = 0; for (let i = 0; i < 520; i++) if (led[i * 3 + 1] > 100) lit++;
+  check('Zoomed subject fills most of the panel', lit > 300, `${lit} of 520 beads lit (about 30 without zoom)`);
+  const bgKept = removeBackground(px, w, h, 5);
+  check('Background removal leaves clips already on black alone', bgKept[(330 * w + 175) * 4 + 1] === 220);
+  const vp = videoPrompt('a dancing elf');
+  check('Video prompt asks for black background and a steady, filling subject', /black background/i.test(vp) && /camera/i.test(vp) && /filling/i.test(vp) && vp.startsWith('a dancing elf.'), vp.slice(0, 60) + '…');
 }
 
 const out = document.getElementById('out');

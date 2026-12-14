@@ -249,6 +249,13 @@
       <p class="hint" id="crHelp">Build is instant and free. It knows festivals (Christmas, Diwali, New Year, Eid, Easter, Hanukkah, Holi, birthdays…), about 35 pieces like tree, fireworks, diya, lantern, pumpkin and ghost, plus colors, counts, slow/fast and quoted text. For anything else, use your AI chat below (free with your subscription), or Build with AI using a Claude API key.</p>
       <div class="cr-understood" id="crUnderstood"></div>
       <div class="row-btns"><button class="btn primary" id="crUse" disabled>Open in editor</button></div>
+      <details class="led-tune" id="crVideo">
+        <summary>Best quality: make it with an AI video app</summary>
+        <p class="hint">The best curtain animations are real video shrunk to 20 × 26: a character rendered by an AI video app, filling the frame, on a black background, at 30 ms per frame.</p>
+        <p class="hint"><b>1.</b> Describe it above, then copy this prompt into any AI video app (for example Gemini, Sora, Kling or Runway). Keep the clip 5 to 10 seconds.</p>
+        <div class="row-btns"><button class="btn" id="crVideoCopy">Copy video prompt</button></div>
+        <p class="hint"><b>2.</b> Save the video to Photos, then use <b>Import</b>. Zoom to subject, Remove background and 33 frames/s are already on for videos.</p>
+      </details>
       <details class="led-tune" id="crChat">
         <summary>Use your AI chat (Claude, ChatGPT, Gemini…)</summary>
         <p class="hint">Free with the chat app or subscription you already have, no API key needed.</p>
@@ -394,8 +401,8 @@
   <div class="import-preview"><canvas id="impPreview"></canvas><span id="impInfo"></span></div>
   <div class="grid2" id="impVideo" hidden>
     <label>Start at <select id="impStart"></select></label>
-    <label>Length <select id="impLen"><option value="1">1 s</option><option value="2">2 s</option><option value="3" selected>3 s</option><option value="4">4 s</option><option value="5">5 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option></select></label>
-    <label>Smoothness <select id="impFps"><option value="8">8 frames/s</option><option value="12" selected>12 frames/s</option><option value="15">15 frames/s</option><option value="20">20 frames/s</option><option value="30">30 frames/s</option></select></label>
+    <label>Length <select id="impLen"><option value="1">1 s</option><option value="2">2 s</option><option value="3" selected>3 s</option><option value="4">4 s</option><option value="5">5 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option><option value="12">12 s</option><option value="15">15 s</option></select></label>
+    <label>Smoothness <select id="impFps"><option value="8">8 frames/s</option><option value="12" selected>12 frames/s</option><option value="15">15 frames/s</option><option value="20">20 frames/s</option><option value="33.3">33 frames/s (30 ms, like the best community GIFs)</option></select></label>
   </div>
   <label class="check"><input type="checkbox" id="impGovee"> Read an LED grid (Govee app screen recording or screenshot)</label>
   <div id="impGridBox" hidden>
@@ -420,6 +427,7 @@
   <div class="grid2" id="impImgOpts">
     <label>Fit <select id="impFit"><option value="fit">Fit (pad)</option><option value="crop">Crop to fill</option><option value="stretch">Stretch</option></select></label>
     <label>Resize <select id="impFilter"><option value="box">Smooth (box average)</option><option value="nearest">Sharp (nearest)</option></select></label>
+    <label class="check"><input type="checkbox" id="impZoom"> Zoom to subject (fill the panel)</label>
     <label>Crop position <input type="range" id="impFocus" min="0" max="100" value="50"></label>
     <label class="check"><input type="checkbox" id="impLook" checked> Curtain look (deep blacks, rich colour)</label>
     <label class="check"><input type="checkbox" id="impBg"> Remove background (make it black)</label>
@@ -551,7 +559,7 @@
         <li>Use 60–100 ms per frame for smooth motion and <b>Hold</b> for pauses.</li>
         <li>Put backgrounds on their own layer. Add glow on an <b>Add</b> layer above anything that should shine.</li>
         <li>Onion skin (U) shows neighbouring frames while you draw.</li>
-              <li>The fastest route to pro-looking results: <b>Import</b> a short video or GIF (a Christmas clip, an animated sticker, or an animation made with an AI video app). Pick 2–4 seconds with one clear subject, use <b>Crop position</b> to frame it, and keep <b>Curtain look</b> on.</li>
+              <li>The route to pro-looking results, the way the best community creators work: make a short video of one character on a black background with an AI video app (<b>Create → Best quality</b> writes the prompt), then <b>Import</b> it. Videos come in at 33 frames per second with <b>Zoom to subject</b> on, so the character fills the panel. Up to 15 s (480 frames) works on the curtain.</li>
       </ul>
     </section>
     <section>
@@ -560,7 +568,7 @@
       <p>The app finds the bead grid, reads every bead's colour exactly, trims the clip to one loop and merges repeated frames. Check that the green grid sits on the beads (use the arrows to move it a bead if not). The numbers beside it show how the effect is built: frames per second, colours, how many beads are lit and how soft the edges are. Screenshots work too, for a single frame.</p>
       <h3>Export and upload</h3>
       <ol>
-        <li>Press <b>Export</b> and check the size and frame count. Over 150 frames or 100 KB shows a warning. Govee does not publish limits, but it accepts community GIFs of 121 frames; owners estimate the curtain holds about 100 KB, and fewer colors (in Export) shrink a GIF a lot.</li>
+        <li>Press <b>Export</b> and check the size and frame count. Over 480 frames or 200 KB shows a warning. Govee does not publish limits, but community GIFs it accepts go up to about 480 frames (14 s at 30 ms) and 200 KB. Fewer colors (in Export) shrink a GIF a lot.</li>
         <li>On iPhone, tap <b>Share / Save Image</b> → <b>Save Image</b>. On a computer, <b>Download GIF</b> and move it to your phone (AirDrop or iCloud Drive).</li>
         <li>In Govee Home, open your Curtain Lights 2 and turn it on. Go to <b>DIY</b>, tap <b>+</b>, choose the <b>Simple</b> tab, set the effect to <b>GIF</b>, and tap the tick.</li>
         <li>Tap <b>+</b> under Upload GIF, pick it from Photos (the <b>Animated</b> album), then tap <b>Apply</b>.</li>

@@ -15,7 +15,7 @@ import { readImageFile, toCels, isVideoFile, openVideo, fetchClip } from './impo
 import { detectGrid, sampleGrid, gridToCel, mergeRepeats, findLoop, analyseFrames, describeAnalysis, offLevel, liftBlack } from './capture.js';
 import { panelFrames, ledFrames, analyse, combineFrames, formatBytes, safeName, download, share, canShareFiles, framePNG, buildGIF } from './exporter.js';
 import { sceneFromText, renderScene } from './scene.js';
-import { aiScene, chatPrompt, parseSceneReply, AI_MODELS, getKey, setKey } from './ai.js';
+import { aiScene, chatPrompt, parseSceneReply, AI_MODELS, getKey, setKey, videoPrompt } from './ai.js';
 import { saveAutosave, loadAutosave, saveToLibrary, listLibrary, deleteFromLibrary, getPref, setPref } from './storage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1188,9 +1188,9 @@ const crBuild = guard((again = false) => {
   const { scene, understood, unknown } = sceneFromText(text, { version: crVersion });
   if (unknown) {
     // Hand anything new to the AI chat route (free with a subscription): open it, ready to copy.
-    $('crChat').open = true;
-    $('crChat').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    showCreated(null, [], "Build only knows the built-in pieces. For something new, use your AI chat below: Copy prompt, paste it into Claude, then paste the reply back here. (To show words as text, put them in quotes.)");
+    $('crVideo').open = true; $('crChat').open = true;
+    $('crVideo').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showCreated(null, [], "Build only knows the built-in pieces. For something new, make it with an AI video app (best quality) or your AI chat, both below. (To show words as text, put them in quotes.)");
     return;
   }
   const p = renderScene(scene);
@@ -1227,6 +1227,19 @@ $('crAi').onclick = guard(async () => {
     btn.disabled = false;
     btn.lastChild.textContent = 'Build with AI';
   }
+});
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+}
+$('crVideoCopy').onclick = guard(async () => {
+  const text = $('crPrompt').value.trim();
+  if (!text) { toast('Describe the animation first, then copy the prompt.'); $('crPrompt').focus(); return; }
+  await copyText(videoPrompt(text));
+  toast('Video prompt copied. Paste it into your AI video app.');
 });
 
 $('crCopy').onclick = guard(async () => {
@@ -1431,7 +1444,8 @@ async function handleFile(file) {
     $('impLook').checked = true;
     $('impDelays').checked = true;
     $('impBg').checked = true; $('impBgStrengthRow').hidden = false;
-    if (govee) $('impFps').value = '20';
+    $('impZoom').checked = true;
+    $('impFps').value = govee ? '20' : '33.3';
     syncGoveeMode();
     openDlg('importDlg');
     await extractVideo();
@@ -1447,6 +1461,7 @@ async function handleFile(file) {
   const webGif = image.frames.length > 1 && image.width > 60;
   $('impBg').checked = webGif; $('impBgStrengthRow').hidden = !webGif;
   if (webGif) { $('impFit').value = 'crop'; $('impLook').checked = true; }
+  $('impZoom').checked = webGif;
   syncGoveeMode();
   openDlg('importDlg');
   renderImportPreview();
@@ -1475,7 +1490,7 @@ async function extractVideo() {
 
 let impAnim = null;
 function importOptions(extra = {}) {
-  return { fit: $('impFit').value, filter: $('impFilter').value, blackTransparent: $('impBlack').checked, focusX: num('impFocus', 50) / 100, curtainLook: $('impLook').checked, removeBg: $('impBg').checked ? num('impBgStrength', 5) : 0, bold: num('impBold', 0), ...extra };
+  return { fit: $('impFit').value, filter: $('impFilter').value, blackTransparent: $('impBlack').checked, focusX: num('impFocus', 50) / 100, curtainLook: $('impLook').checked, removeBg: $('impBg').checked ? num('impBgStrength', 5) : 0, bold: num('impBold', 0), zoom: $('impZoom').checked, blocky: !!pendingImport?.video, ...extra };
 }
 
 // LED grid capture (Govee app screen recordings): the beads are read straight off the screen.
@@ -1574,6 +1589,7 @@ $('impFocus').addEventListener('input', renderImportPreview);
 $('impBg').addEventListener('change', () => { $('impBgStrengthRow').hidden = !$('impBg').checked; renderImportPreview(); });
 $('impBgStrength').addEventListener('change', renderImportPreview);
 $('impBold').addEventListener('change', renderImportPreview);
+$('impZoom').addEventListener('change', renderImportPreview);
 $('impGovee').addEventListener('change', guard(async () => {
   syncGoveeMode();
   const pi = pendingImport;
@@ -1604,7 +1620,7 @@ $('impGo').onclick = guard(() => {
   if (!image) return;
   const cels = goveeMode()
     ? capturedFrames().frames.map(({ rgb, delay }) => ({ cel: gridToCel(rgb, { blackTransparent: $('impBlack').checked }), delay }))
-    : toCels(image, importOptions({ maxFrames: 200 }));
+    : toCels(image, importOptions({ maxFrames: LIMITS.frames }));
   const useDelays = $('impDelays').checked && cels.length > 1;
   const target = $('impTarget').value;
   if (target === 'newProject') {
@@ -1686,7 +1702,7 @@ function refreshExport() {
 
 function showWarnings(ul, warnings) {
   ul.textContent = '';
-  if (!warnings.length) { const li = document.createElement('li'); li.className = 'ok'; li.textContent = 'Within the 100-frame and 100 KB guidelines. Ready for the Govee app.'; ul.appendChild(li); return; }
+  if (!warnings.length) { const li = document.createElement('li'); li.className = 'ok'; li.textContent = `Within the ${LIMITS.frames}-frame and ${LIMITS.bytes / 1024} KB guidelines. Ready for the Govee app.`; ul.appendChild(li); return; }
   for (const w of warnings) { const li = document.createElement('li'); li.textContent = w; ul.appendChild(li); }
 }
 

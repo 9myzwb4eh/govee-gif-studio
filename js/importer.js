@@ -1,7 +1,7 @@
 // Reading PNG / JPG / GIF files (all GIF frames) and video clips into work-resolution cels.
 
 import { decodeGIF } from './gif.js';
-import { resizeInto, WORK_W, WORK_H, isEmpty } from './raster.js';
+import { resizeInto, WORK_W, WORK_H, PANEL_W, PANEL_H, SCALE, isEmpty } from './raster.js';
 
 // Returns { width, height, frames: [{ rgba, delay }] }
 export async function readImageFile(file) {
@@ -37,20 +37,95 @@ export function knockOutBlack(buf, threshold = 12) {
   return buf;
 }
 
-export function toCels(image, { fit = 'fit', filter = 'box', blackTransparent = false, maxFrames = 200, focusX = 0.5, curtainLook = false, removeBg = 0, bold = 0 } = {}) {
-  return image.frames.slice(0, maxFrames).map((f) => {
-    let src = removeBg ? removeBackground(f.rgba, image.width, image.height, removeBg) : f.rgba;
-    if (bold) src = boldLines(src, image.width, image.height, Math.max(1, Math.round(bold * Math.max(image.width, image.height) / 110)));
-    const cel = resizeInto(src, image.width, image.height, WORK_W, WORK_H, { filter, fit, focusX });
+export function toCels(image, { fit = 'fit', filter = 'box', blackTransparent = false, maxFrames = 480, focusX = 0.5, curtainLook = false, removeBg = 0, bold = 0, zoom = false, blocky = false } = {}) {
+  const { width: w, height: h } = image;
+  const frames = image.frames.slice(0, maxFrames);
+  const cleaned = (f) => (removeBg ? removeBackground(f.rgba, w, h, removeBg) : f.rgba);
+  // Zoom to subject: one crop for the whole clip (so the subject doesn't jump), around everything
+  // that isn't background in any frame, shaped like the panel.
+  const box = zoom ? subjectBox(frames, w, h, cleaned) : null;
+  return frames.map((f) => {
+    let src = cleaned(f), sw = w, sh = h;
+    if (box) { src = cropRGBA(src, w, box); sw = box.w; sh = box.h; }
+    if (bold) src = boldLines(src, sw, sh, Math.max(1, Math.round(bold * Math.max(sw, sh) / 110)));
+    let cel = resizeInto(src, sw, sh, WORK_W, WORK_H, { filter, fit: box ? 'fit' : fit, focusX });
     if (curtainLook) curtainize(cel);
+    // Video makes every bead different in every frame; storing each bead as one solid 5 x 5 block
+    // looks identical on the curtain and keeps long clips small to save.
+    if (blocky) cel = toBlocks(cel);
     if (blackTransparent) knockOutBlack(cel);
     return { cel: isEmpty(cel) ? null : cel, delay: f.delay };
   });
 }
 
+// The panel-shaped area (20:26) that holds everything lit in a sample of the frames, plus a margin.
+export function subjectBox(frames, w, h, cleaned = (f) => f.rgba, { margin = 0.02, threshold = 28 } = {}) {
+  const every = Math.max(1, Math.ceil(frames.length / 24));
+  const cols = new Uint32Array(w), rows = new Uint32Array(h);
+  let used = 0;
+  for (let k = 0; k < frames.length; k += every) {
+    const px = cleaned(frames[k]); used++;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4;
+      if (px[p + 3] > 0 && Math.max(px[p], px[p + 1], px[p + 2]) > threshold) { cols[x]++; rows[y]++; }
+    }
+  }
+  // Ignore stray specks: a line counts once it's lit in a fair share of the sampled frames.
+  const edge = (counts, n, need) => { let a = 0, b = n - 1; while (a < n && counts[a] < need) a++; while (b > a && counts[b] < need) b--; return a > b ? null : [a, b + 1]; };
+  const ex = edge(cols, w, used * h * 0.004 + 1), ey = edge(rows, h, used * w * 0.004 + 1);
+  if (!ex || !ey) return null;
+  let [x0, x1] = ex, [y0, y1] = ey;
+  const mx = (x1 - x0) * margin, my = (y1 - y0) * margin;
+  x0 -= mx; x1 += mx; y0 -= my; y1 += my;
+  // Grow the short side to the panel's shape, centred, then keep it inside the frame where possible.
+  const aspect = PANEL_W / PANEL_H;
+  let bw = x1 - x0, bh = y1 - y0;
+  if (bw / bh < aspect) { const nw = bh * aspect; x0 -= (nw - bw) / 2; bw = nw; } else { const nh = bw / aspect; y0 -= (nh - bh) / 2; bh = nh; }
+  const shift = (a, len, max) => (len >= max ? (max - len) / 2 : Math.max(0, Math.min(max - len, a)));
+  x0 = shift(x0, bw, w); y0 = shift(y0, bh, h);
+  const box = { x: Math.round(x0), y: Math.round(y0), w: Math.max(2, Math.round(bw)), h: Math.max(2, Math.round(bh)) };
+  // Nothing worth zooming: the subject already fills the frame.
+  if (box.w >= w * 0.95 && box.h >= h * 0.95) return null;
+  return box;
+}
+
+// Copies a rectangle out of an RGBA image; parts outside the image are black.
+export function cropRGBA(src, sw, { x, y, w, h }) {
+  const sh = src.length / 4 / sw, out = new Uint8ClampedArray(w * h * 4);
+  for (let r = 0; r < h; r++) {
+    const sy = y + r;
+    for (let c = 0; c < w; c++) {
+      const sx = x + c, d = (r * w + c) * 4;
+      if (sx < 0 || sy < 0 || sx >= sw || sy >= sh) { out[d + 3] = 255; continue; }
+      const s = (sy * sw + sx) * 4;
+      out[d] = src[s]; out[d + 1] = src[s + 1]; out[d + 2] = src[s + 2]; out[d + 3] = src[s + 3];
+    }
+  }
+  return out;
+}
+
+// Each 5 x 5 block replaced by its average (what the curtain shows anyway).
+export function toBlocks(cel) {
+  const out = new Uint8ClampedArray(cel.length);
+  for (let by = 0; by < PANEL_H; by++) for (let bx = 0; bx < PANEL_W; bx++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let y = 0; y < SCALE; y++) for (let x = 0; x < SCALE; x++) {
+      const p = ((by * SCALE + y) * WORK_W + bx * SCALE + x) * 4, al = cel[p + 3];
+      r += cel[p] * al; g += cel[p + 1] * al; b += cel[p + 2] * al; a += al;
+    }
+    const n = SCALE * SCALE, ar = a / n;
+    const R = a ? r / a : 0, G = a ? g / a : 0, B = a ? b / a : 0;
+    for (let y = 0; y < SCALE; y++) for (let x = 0; x < SCALE; x++) {
+      const p = ((by * SCALE + y) * WORK_W + bx * SCALE + x) * 4;
+      out[p] = R; out[p + 1] = G; out[p + 2] = B; out[p + 3] = ar;
+    }
+  }
+  return out;
+}
+
 // Photos and video are made for screens: murky backgrounds light the whole curtain and mid-tones look
 // washed out. This pushes dim areas to black (LEDs off), adds contrast and saturates the colours.
-export function curtainize(buf, { black = 0.16, contrast = 1.2, saturation = 1.45 } = {}) {
+export function curtainize(buf, { black = 0.06, contrast = 1.08, saturation = 1.2 } = {}) {
   const lut = new Uint8ClampedArray(256);
   for (let v = 0; v < 256; v++) {
     let x = Math.max(0, (v / 255 - black) / (1 - black));
@@ -105,6 +180,9 @@ export function removeBackground(rgba, w, h, strength = 5) {
   for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
   for (let k = 0; k < tail; k++) { const p = queue[k] * 4; br += rgba[p]; bg += rgba[p + 1]; bb += rgba[p + 2]; bn++; }
   br /= bn; bg /= bn; bb /= bn;
+  // Already on black (the best kind of source): nothing to remove, and flooding from a black border
+  // would eat into the subject's own shadows.
+  if (Math.max(br, bg, bb) < 22) return out;
   const diff = (a, b) => Math.abs(rgba[a] - rgba[b]) + Math.abs(rgba[a + 1] - rgba[b + 1]) + Math.abs(rgba[a + 2] - rgba[b + 2]);
   // Border pixels that clearly belong to the subject (it touches the edge) are not seeds.
   const seeds = queue.slice(0, tail);
@@ -175,10 +253,13 @@ export async function openVideo(file) {
   return {
     duration: v.duration || 0,
     async frames(start = 0, length = 3, fps = 12, onProgress, { maxSide = 320 } = {}) {
-      const k = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
+      const n = Math.max(1, Math.min(480, Math.round(length * fps)));
+      // Long clips are read smaller so a few hundred frames still fit in a phone's memory (~50 MB).
+      const aspect = Math.min(v.videoWidth, v.videoHeight) / Math.max(v.videoWidth, v.videoHeight);
+      const side = Math.max(140, Math.min(maxSide, Math.sqrt(50e6 / (n * 4 * aspect))));
+      const k = Math.min(1, side / Math.max(v.videoWidth, v.videoHeight));
       const w = Math.max(1, Math.round(v.videoWidth * k)), h = Math.max(1, Math.round(v.videoHeight * k));
       c.width = w; c.height = h;
-      const n = Math.max(1, Math.min(150, Math.round(length * fps)));
       const end = Math.max(0, (v.duration || length) - 0.05), out = [];
       for (let i = 0; i < n; i++) {
         await seek(Math.min(end, start + i / fps));

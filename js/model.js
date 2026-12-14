@@ -8,10 +8,9 @@ import {
 import { DEFAULT_FONT } from './font.js';
 
 export const MAX_LAYERS = 10;
-// Govee publishes no limits. 100 KB follows a Curtain Lights 2 owner's estimate of the curtain's memory.
-// Govee publishes no limits. Community GIFs it accepts run to at least 121 frames (seen 2026-12),
-// so the warning starts a little above that.
-export const LIMITS = { frames: 150, bytes: 100 * 1024 };
+// Govee publishes no limits. Community GIFs it accepts (seen 2026-12) run to 480 frames at 30 ms
+// and about 200 KB, so the warnings start there.
+export const LIMITS = { frames: 480, bytes: 200 * 1024 };
 export const DEFAULT_PALETTE = ['#000000', '#3b1260', '#0f1838', '#ff6a00', '#ffd21f', '#3ddc4a', '#ffffff', '#e0102a'];
 
 let uid = 0;
