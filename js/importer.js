@@ -178,7 +178,7 @@ export async function openVideo(file) {
       const k = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
       const w = Math.max(1, Math.round(v.videoWidth * k)), h = Math.max(1, Math.round(v.videoHeight * k));
       c.width = w; c.height = h;
-      const n = Math.max(1, Math.min(100, Math.round(length * fps)));
+      const n = Math.max(1, Math.min(150, Math.round(length * fps)));
       const end = Math.max(0, (v.duration || length) - 0.05), out = [];
       for (let i = 0; i < n; i++) {
         await seek(Math.min(end, start + i / fps));
