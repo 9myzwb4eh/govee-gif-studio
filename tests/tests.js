@@ -112,7 +112,7 @@ for (const prompt of ['orange pumpkin, stars, "BOO"', 'ghost rising, three bats,
   const { scene, understood } = sceneFromText(prompt);
   const sp = renderScene(scene);
   const r = analyse(ledFrames(sp));
-  check(`Scene "${prompt}"`, understood.length > 0 && r.frames <= 100 && r.size <= 500 * 1024 && sp.layers.length <= 10, `${understood.join(', ')} · ${r.frames} frames, ${(r.size / 1024).toFixed(1)} KB`);
+  check(`Scene "${prompt}"`, understood.length > 0 && r.frames <= 480 && r.size <= 200 * 1024 && sp.layers.length <= 10 && sp.frames[0].duration === 30, `${understood.join(', ')} · ${r.frames} frames, ${(r.size / 1024).toFixed(1)} KB`);
 }
 check('Scene builder doesn\'t spell out a description it can\'t draw', sceneFromText('unicorn galloping').unknown === true && !sceneFromText('unicorn galloping').scene);
 const gb = sceneFromText('gingerbread man dancing').scene.elements;
