@@ -456,35 +456,39 @@
     </div>
   </div>
   <ul class="warnings" id="expWarn"></ul>
-  <div class="field">
-    <label for="outBright">LED brightness <output id="outBrightOut">100%</output></label>
-    <input type="range" id="outBright" min="40" max="160" value="100">
-  </div>
-  <div class="field">
-    <label for="outSat">Color richness <output id="outSatOut">100%</output></label>
-    <input type="range" id="outSat" min="50" max="180" value="100">
-  </div>
-  <details class="led-tune" open>
-    <summary>Curtain correction</summary>
-    <p class="hint">LEDs show dark colors much brighter than a screen does. This keeps dark areas dark on the curtain so it matches the preview. Raise it if backgrounds still glow, lower it if dim details vanish.</p>
+  <p class="hint" id="expReady">The settings are already tuned for the curtain. Just tap <b>Download GIF</b> (or Share / Save Image on iPhone).</p>
+  <details class="led-tune" id="expTune">
+    <summary>Fine-tune (optional) <span id="expTuned" class="tag" hidden>changed</span></summary>
+    <p class="hint">Only touch these if the curtain looks off: too bright, washed out, or a background that glows when it should be dark.</p>
     <div class="field">
-      <label for="outGamma">Dark-tone correction <output id="outGammaOut">Standard</output></label>
-      <input type="range" id="outGamma" min="10" max="32" value="24">
+      <label for="outBright">LED brightness <output id="outBrightOut">100%</output></label>
+      <input type="range" id="outBright" min="40" max="160" value="100">
     </div>
     <div class="field">
-      <label for="outBlack">Black level (switch off LEDs below) <output id="outBlackOut">6</output></label>
-      <input type="range" id="outBlack" min="0" max="40" value="6">
+      <label for="outSat">Color richness <output id="outSatOut">100%</output></label>
+      <input type="range" id="outSat" min="50" max="180" value="100">
     </div>
+    <h4 class="sub">Curtain correction</h4>
+      <p class="hint">LEDs show dark colors much brighter than a screen does. This keeps dark areas dark on the curtain so it matches the preview. Raise it if backgrounds still glow, lower it if dim details vanish.</p>
+      <div class="field">
+        <label for="outGamma">Dark-tone correction <output id="outGammaOut">Standard</output></label>
+        <input type="range" id="outGamma" min="10" max="32" value="24">
+      </div>
+      <div class="field">
+        <label for="outBlack">Black level (switch off LEDs below) <output id="outBlackOut">6</output></label>
+        <input type="range" id="outBlack" min="0" max="40" value="6">
+      </div>
+    <div class="field">
+      <label for="outColors">Colors in the GIF</label>
+      <select id="outColors">
+        <option value="0">All (best quality)</option>
+        <option value="64">64 (smaller)</option>
+        <option value="32">32 (much smaller)</option>
+        <option value="16">16 (smallest)</option>
+      </select>
+    </div>
+    <div class="row-btns"><button class="btn ghost" id="outReset" type="button">Reset to recommended</button></div>
   </details>
-  <div class="field">
-    <label for="outColors">Colors in the GIF</label>
-    <select id="outColors">
-      <option value="0">All (best quality)</option>
-      <option value="64">64 (smaller)</option>
-      <option value="32">32 (much smaller)</option>
-      <option value="16">16 (smallest)</option>
-    </select>
-  </div>
   <label class="check"><input type="checkbox" id="expLoop" checked> Loop forever</label>
   <div class="exp-actions">
     <button class="btn primary" id="expGif"><svg><use href="#i-export"/></svg>Download GIF</button>

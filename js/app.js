@@ -1672,6 +1672,7 @@ function renderExport() {
   $('outColors').value = String(project.output.maxColors || 0);
   $('outGammaOut').textContent = gammaLabel(project.output.ledGamma ?? 2.4);
   $('outBlackOut').textContent = `${$('outBlack').value}`;
+  $('expTune').open = showTuned();
   $('expLoop').checked = project.loop !== false;
   $('expShare').hidden = !canShareFiles();
   $('combineShare').hidden = !canShareFiles();
@@ -1720,6 +1721,7 @@ const outChange = () => {
   $('outGammaOut').textContent = gammaLabel(project.output.ledGamma);
   $('outBlackOut').textContent = `${$('outBlack').value}`;
   project.output.maxColors = num('outColors', 0) || 0;
+  showTuned();
   markDirty();
   clearTimeout(outTimer);
   outTimer = setTimeout(() => { refreshExport(); renderPreview(); renderTimeline(); }, 120);
@@ -1729,6 +1731,13 @@ $('outSat').oninput = outChange;
 $('outGamma').oninput = outChange;
 $('outBlack').oninput = outChange;
 $('outColors').onchange = outChange;
+const OUT_DEFAULTS = { brightness: 1, saturation: 1, ledGamma: 2.4, blackCut: 6, maxColors: 0 };
+function showTuned() {
+  const o = project.output, changed = Object.entries(OUT_DEFAULTS).some(([k, v]) => Math.abs((o[k] ?? v) - v) > 1e-6);
+  $('expTuned').hidden = !changed;
+  return changed;
+}
+$('outReset').onclick = () => { project.output = { ...project.output, ...OUT_DEFAULTS }; markDirty(); renderExport(); renderPreview(); renderTimeline(); };
 function gammaLabel(g) { return g <= 1.05 ? 'Off' : g < 1.8 ? `Light (${g.toFixed(1)})` : g <= 2.4 ? `Standard (${g.toFixed(1)})` : `Strong (${g.toFixed(1)})`; }
 $('expLoop').onchange = () => { project.loop = $('expLoop').checked; markDirty(); refreshExport(); };
 $('exportBtn').onclick = () => openDlg('exportDlg');
