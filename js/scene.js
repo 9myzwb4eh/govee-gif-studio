@@ -307,7 +307,7 @@ export function sanitizeScene(spec) {
   const els = (Array.isArray(s.elements) ? s.elements : []).filter((e) => e && ELEMENT_TYPES.includes(e.type)).slice(0, 24);
   return {
     name: String(s.name || 'Scene').slice(0, 40),
-    frames: clamp(Math.round(s.frames || 32), 2, 100),
+    frames: clamp(Math.round(s.frames || 32), 2, 150),
     frameMs: clamp(Math.round(s.frameMs || 70), 30, 500),
     background: { top: s.background?.top || '#000000', bottom: s.background?.bottom || s.background?.top || '#000000' },
     elements: els,

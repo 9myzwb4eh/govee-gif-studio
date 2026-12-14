@@ -40,8 +40,8 @@ export function buildGIF(frames, loop = true) {
 export function analyse(frames, loop = true) {
   const bytes = buildGIF(frames, loop);
   const warnings = [];
-  if (frames.length > LIMITS.frames) warnings.push(`${frames.length} frames is over the ${LIMITS.frames}-frame guideline. The Govee app may reject or trim it.`);
-  if (bytes.length > LIMITS.bytes) warnings.push(`${formatBytes(bytes.length)} is over the ${formatBytes(LIMITS.bytes)} guideline (owners report the curtain has about 100 KB of memory). Try fewer colors below, or fewer frames.`);
+  if (frames.length > LIMITS.frames) warnings.push(`${frames.length} frames is over the ${LIMITS.frames}-frame guideline (the longest community GIFs Govee accepts are about 480 frames). The Govee app may reject or trim it.`);
+  if (bytes.length > LIMITS.bytes) warnings.push(`${formatBytes(bytes.length)} is over the ${formatBytes(LIMITS.bytes)} guideline (the biggest community GIFs Govee accepts are about 200 KB). Try fewer colors below, or fewer frames.`);
   const fast = frames.filter((f) => f.delay < 20).length;
   if (fast) warnings.push(`${fast} frame(s) are shorter than 20 ms. Most players stretch those to 100 ms, so use 20 ms or more.`);
   const heavy = frames.filter((f) => countColors(f.rgb) > 256).length;
