@@ -1187,7 +1187,10 @@ const crBuild = guard((again = false) => {
   crLastText = text;
   const { scene, understood, unknown } = sceneFromText(text, { version: crVersion });
   if (unknown) {
-    showCreated(null, [], "The offline builder doesn't know how to draw that yet. To show words as text, put them in quotes, like \"BOO\". For other subjects, try AI mode below.");
+    // Hand anything new to the AI chat route (free with a subscription): open it, ready to copy.
+    $('crChat').open = true;
+    $('crChat').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showCreated(null, [], "Build only knows the built-in pieces. For something new, use your AI chat below: Copy prompt, paste it into Claude, then paste the reply back here. (To show words as text, put them in quotes.)");
     return;
   }
   const p = renderScene(scene);
