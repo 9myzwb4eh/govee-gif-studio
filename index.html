@@ -382,6 +382,8 @@
 <dialog id="importSrcDlg" class="dlg">
   <form method="dialog" class="dlg-head"><h2>Import</h2><button class="x" aria-label="Close">×</button></form>
   <div class="row-btns"><button class="btn primary" id="srcFile">Choose a photo, video or GIF</button></div>
+  <div class="row-btns"><button class="btn" id="srcGovee">Govee app screen recording</button></div>
+  <p class="hint">To bring in an effect from the Govee Home app (your saved DIYs or ones from Explore): play its preview in the Govee app, screen-record it for a few seconds (Control Center → Screen Recording), then pick the recording here. The app finds the 20 × 26 bead grid and reads every bead exactly.</p>
   <p class="hint">Or paste a link to a video or GIF file:</p>
   <input type="url" id="srcUrl" placeholder="https://… .mp4, .gif or a Giphy link" autocomplete="off">
   <div class="row-btns"><button class="btn" id="srcGo">Get clip</button></div>
@@ -393,17 +395,39 @@
   <div class="grid2" id="impVideo" hidden>
     <label>Start at <select id="impStart"></select></label>
     <label>Length <select id="impLen"><option value="1">1 s</option><option value="2">2 s</option><option value="3" selected>3 s</option><option value="4">4 s</option><option value="5">5 s</option><option value="6">6 s</option><option value="8">8 s</option><option value="10">10 s</option></select></label>
-    <label>Smoothness <select id="impFps"><option value="8">8 frames/s</option><option value="12" selected>12 frames/s</option><option value="15">15 frames/s</option><option value="20">20 frames/s</option></select></label>
+    <label>Smoothness <select id="impFps"><option value="8">8 frames/s</option><option value="12" selected>12 frames/s</option><option value="15">15 frames/s</option><option value="20">20 frames/s</option><option value="30">30 frames/s</option></select></label>
   </div>
-  <div class="grid2">
+  <label class="check"><input type="checkbox" id="impGovee"> Read an LED grid (Govee app screen recording or screenshot)</label>
+  <div id="impGridBox" hidden>
+    <div class="grid-src"><canvas id="impSource"></canvas><ul id="impStats" class="stats"></ul></div>
+    <div class="grid2">
+      <label>Grid left <input type="range" id="impGL" min="0" max="1000"></label>
+      <label>Grid right <input type="range" id="impGR" min="0" max="1000"></label>
+      <label>Grid top <input type="range" id="impGT" min="0" max="1000"></label>
+      <label>Grid bottom <input type="range" id="impGB" min="0" max="1000"></label>
+      <label class="check"><input type="checkbox" id="impMerge" checked> Merge repeated frames</label>
+      <label class="check"><input type="checkbox" id="impOneLoop" checked> Keep one loop only</label>
+    </div>
+    <p class="hint">Line the green grid up with the beads: each square should sit on one bead. If the effect never lights the top or bottom rows, the grid can sit a bead off: move it by whole beads here.</p>
+    <div class="row-btns nudge">
+      <button class="btn ghost" type="button" data-nudge="-1,0" aria-label="Move grid left one bead">◀</button>
+      <button class="btn ghost" type="button" data-nudge="1,0" aria-label="Move grid right one bead">▶</button>
+      <button class="btn ghost" type="button" data-nudge="0,-1" aria-label="Move grid up one bead">▲</button>
+      <button class="btn ghost" type="button" data-nudge="0,1" aria-label="Move grid down one bead">▼</button>
+      <button class="btn ghost" id="impAuto" type="button">Find the grid again</button>
+    </div>
+  </div>
+  <div class="grid2" id="impImgOpts">
     <label>Fit <select id="impFit"><option value="fit">Fit (pad)</option><option value="crop">Crop to fill</option><option value="stretch">Stretch</option></select></label>
     <label>Resize <select id="impFilter"><option value="box">Smooth (box average)</option><option value="nearest">Sharp (nearest)</option></select></label>
-    <label>Into <select id="impTarget"><option value="newLayer">New layer</option><option value="layer">Current layer</option><option value="newProject">New project</option></select></label>
     <label>Crop position <input type="range" id="impFocus" min="0" max="100" value="50"></label>
     <label class="check"><input type="checkbox" id="impLook" checked> Curtain look (deep blacks, rich colour)</label>
     <label class="check"><input type="checkbox" id="impBg"> Remove background (make it black)</label>
     <label id="impBgStrengthRow" hidden>Background removal strength <input type="range" id="impBgStrength" min="1" max="10" value="5"></label>
     <label>Bolder lines <select id="impBold"><option value="0">Off</option><option value="1">A little</option><option value="2">More</option><option value="3">Lots</option></select></label>
+  </div>
+  <div class="grid2">
+    <label>Into <select id="impTarget"><option value="newLayer">New layer</option><option value="layer">Current layer</option><option value="newProject">New project</option></select></label>
     <label class="check"><input type="checkbox" id="impBlack"> Make black transparent</label>
     <label class="check"><input type="checkbox" id="impDelays" checked> Use the clip's frame timing</label>
   </div>
@@ -531,6 +555,9 @@
       </ul>
     </section>
     <section>
+      <h3>Bring in effects from the Govee app</h3>
+      <p>Govee keeps your saved DIYs and the Explore effects in its own cloud and has no download button, so the way in is a screen recording. Open the effect in the Govee Home app so its preview plays, start <b>Screen Recording</b> from Control Center, let it run for two or three loops, then stop. Here, tap <b>Import → Govee app screen recording</b> and pick the clip.</p>
+      <p>The app finds the bead grid, reads every bead's colour exactly, trims the clip to one loop and merges repeated frames. Check that the green grid sits on the beads (use the arrows to move it a bead if not). The numbers beside it show how the effect is built: frames per second, colours, how many beads are lit and how soft the edges are. Screenshots work too, for a single frame.</p>
       <h3>Export and upload</h3>
       <ol>
         <li>Press <b>Export</b> and check the size and frame count. Over 100 frames or 100 KB shows a warning. Govee does not publish limits; owners estimate the curtain holds about 100 KB, and fewer colors (in Export) shrink a GIF a lot.</li>
