@@ -14,7 +14,7 @@ import { TEMPLATES } from './templates.js';
 import { readImageFile, toCels, isVideoFile, openVideo, fetchClip } from './importer.js';
 import { detectGrid, sampleGrid, gridToCel, mergeRepeats, findLoop, analyseFrames, describeAnalysis, offLevel, liftBlack } from './capture.js';
 import { panelFrames, ledFrames, analyse, combineFrames, formatBytes, safeName, download, share, canShareFiles, framePNG, buildGIF } from './exporter.js';
-import { sceneFromText, renderScene } from './scene.js';
+import { sceneFromText, renderScene, describeTips } from './scene.js';
 import { aiScene, chatPrompt, parseSceneReply, AI_MODELS, getKey, setKey, videoPrompt } from './ai.js';
 import { saveAutosave, loadAutosave, saveToLibrary, listLibrary, deleteFromLibrary, getPref, setPref } from './storage.js';
 
@@ -1142,7 +1142,7 @@ function renderCreate() {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = e;
-      b.onclick = () => { $('crPrompt').value = e; crBuild(); };
+      b.onclick = () => { $('crPrompt').value = e; renderCoach(); crBuild(); };
       ex.appendChild(b);
     }
     const sel = $('crModel');
@@ -1152,6 +1152,7 @@ function renderCreate() {
   $('crKey').value = getKey();
   $('crAiSettings').open = !getKey();
   showCreated(crProject);
+  renderCoach();
   setTimeout(() => $('crPrompt').focus(), 50);
 }
 
@@ -1199,6 +1200,28 @@ const crBuild = guard((again = false) => {
 $('crAgain').onclick = () => crBuild(true);
 
 $('crBuild').onclick = () => crBuild();
+
+// Tips under the description, updated as you type; a chip adds its words and rebuilds.
+function renderCoach() {
+  const box = $('crCoach');
+  box.textContent = '';
+  for (const t of describeTips($('crPrompt').value)) {
+    const row = document.createElement('div'); row.className = 'tip';
+    const p = document.createElement('span'); p.textContent = t.tip; row.appendChild(p);
+    for (const c of t.chips || []) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = `+ ${c}`;
+      b.onclick = () => {
+        const cur = $('crPrompt').value.trim();
+        $('crPrompt').value = t.replace || !cur ? c : `${cur}, ${c}`;
+        renderCoach(); crBuild();
+      };
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+}
+let coachTimer;
+$('crPrompt').addEventListener('input', () => { clearTimeout(coachTimer); coachTimer = setTimeout(renderCoach, 250); });
 $('crPrompt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); crBuild(); } });
 $('crKey').onchange = () => setKey($('crKey').value.trim());
 $('crModel').onchange = () => setPref('aiModel', $('crModel').value);

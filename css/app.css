@@ -438,3 +438,8 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 
 .led-tune .sub { margin: 12px 0 2px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .led-tune .tag { margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent, #ff8a1f); color: #000; font-size: 11px; }
+.cr-coach { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px; }
+.cr-coach:empty { display: none; }
+.cr-coach .tip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); background: var(--card2); border-left: 3px solid var(--accent); border-radius: 6px; padding: 6px 8px; }
+.cr-coach .tip span { flex: 1 1 100%; }
+.cr-coach .tip button { border: 1px solid var(--accent); background: transparent; color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }

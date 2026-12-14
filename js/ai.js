@@ -215,6 +215,7 @@ export function videoPrompt(desc) {
     `${d}.`,
     'Vertical 9:16 video, 5 to 10 seconds.',
     closeUp ? 'Close-up: the face fills most of the frame.' : 'One main subject, large and centred, filling most of the frame, whole body in view.',
+    'Only that one subject: no small decorations, icons or extra objects around it, because anything small turns into a blob on a 20 x 26 LED grid.',
     'Solid pure black background: no scenery, no floor, no shadows, no text or logos.',
     'Locked-off camera that never moves, zooms or cuts.',
     'Bright, saturated colours with strong rim lighting so the outline stands out against the black.',

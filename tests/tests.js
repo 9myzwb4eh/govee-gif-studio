@@ -6,7 +6,7 @@ import { Stroke } from '../js/paint.js';
 import { tween, centroid, text } from '../js/effects.js';
 import { TEMPLATES } from '../js/templates.js';
 import { layoutText } from '../js/font.js';
-import { sceneFromText, renderScene } from '../js/scene.js';
+import { sceneFromText, renderScene, describeTips } from '../js/scene.js';
 import { panelFrames, ledFrames, analyse } from '../js/exporter.js';
 import { chatPrompt, parseSceneReply } from '../js/ai.js';
 import { curtainize, removeBackground, toCels, subjectBox } from '../js/importer.js';
@@ -234,6 +234,10 @@ check('AI shape keyframes move smoothly', xs2.every((x, i) => !i || x > xs2[i - 
   check('Zoomed subject fills most of the panel', lit > 300, `${lit} of 520 beads lit (about 30 without zoom)`);
   const bgKept = removeBackground(px, w, h, 5);
   check('Background removal leaves clips already on black alone', bgKept[(330 * w + 175) * 4 + 1] === 220);
+  const tips = (t) => describeTips(t).map((x) => x.tip).join(' | ');
+  check('Description coach suggests movement and a backdrop for a still subject', /movement/i.test(tips('gingerbread man')) && /behind it/i.test(tips('gingerbread man')), tips('gingerbread man'));
+  check('Description coach is happy with a moving subject and backdrop', /Looks good/.test(tips('gingerbread man dancing with twinkling stars')), tips('gingerbread man dancing with twinkling stars'));
+  check('Description coach points unknown subjects to AI video', /AI video/.test(tips('unicorn')));
   const vp = videoPrompt('a dancing elf');
   check('Video prompt asks for black background and a steady, filling subject', /black background/i.test(vp) && /camera/i.test(vp) && /filling/i.test(vp) && vp.startsWith('a dancing elf.'), vp.slice(0, 60) + '…');
 }
